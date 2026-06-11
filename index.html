@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>주차장 태양광 설비 계획 도구</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --bg:#0f1117;--panel:#1a1d27;--p2:#20243a;--p3:#252a40;
+  --border:#2d3252;--accent:#4ade80;--cyan:#22d3ee;--amber:#f59e0b;
+  --red:#f87171;--purple:#a78bfa;--text:#e8eaf0;--muted:#7a7f9a;
+}
+body{font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+.topbar{display:flex;align-items:center;gap:8px;padding:0 14px;height:50px;
+  background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;z-index:1000;}
+.logo{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700;}
+.logo-icon{width:26px;height:26px;border-radius:6px;font-size:13px;
+  background:linear-gradient(135deg,var(--accent),var(--cyan));display:flex;align-items:center;justify-content:center;}
+.badge{font-size:10px;font-weight:600;background:rgba(74,222,128,.1);color:var(--accent);
+  border:1px solid rgba(74,222,128,.25);padding:2px 8px;border-radius:20px;}
+.spacer{flex:1;}
+.tbtn{display:flex;align-items:center;gap:4px;padding:5px 11px;border-radius:7px;
+  font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--border);
+  background:var(--p2);color:var(--text);transition:all .18s;white-space:nowrap;}
+.tbtn:hover{border-color:var(--accent);color:var(--accent);}
+.tbtn.active{background:rgba(74,222,128,.12);border-color:var(--accent);color:var(--accent);}
+.tbtn.am{border-color:var(--purple);color:var(--purple);background:rgba(167,139,250,.08);}
+.tbtn.am.active{background:rgba(167,139,250,.2);}
+.tbtn.am:hover{background:rgba(167,139,250,.15);}
+.tbtn.sb{border-color:var(--amber);color:var(--amber);background:rgba(245,158,11,.08);}
+.tbtn.sb:hover{background:rgba(245,158,11,.18);}
+.tbtn.sb:disabled{opacity:.3;cursor:not-allowed;}
+.tbtn.warn:hover{border-color:var(--red);color:var(--red);}
+
+.main{display:flex;flex:1;overflow:hidden;}
+
+/* 지도가 전체 너비를 사용하도록 */
+#map-wrap{flex:1;position:relative;overflow:hidden;}
+#map{width:100%;height:100%;}
+#map.draw-mode{cursor:crosshair;}
+#map.arrow-mode{cursor:cell;}
+
+.banner{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);
+  background:rgba(15,17,23,.93);backdrop-filter:blur(10px);
+  border:1px solid var(--border);border-radius:10px;
+  padding:8px 18px;font-size:12px;color:var(--muted);
+  pointer-events:none;z-index:900;white-space:nowrap;}
+.banner.drawing{border-color:var(--amber);color:var(--amber);}
+.banner.arrow{border-color:var(--purple);color:var(--purple);}
+.banner.ready{border-color:var(--accent);color:var(--accent);}
+.banner .key{display:inline-block;background:rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.2);border-radius:4px;
+  padding:0 5px;margin:0 2px;font-size:10px;font-weight:700;color:var(--text);}
+
+.search-wrap{position:absolute;top:12px;left:12px;z-index:800;display:flex;gap:6px;}
+.si{width:200px;padding:7px 11px;background:rgba(26,29,39,.97);backdrop-filter:blur(8px);
+  border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;outline:none;}
+.si::placeholder{color:var(--muted);}
+.si:focus{border-color:var(--accent);}
+.sbtn2{padding:7px 10px;border-radius:8px;cursor:pointer;font-size:12px;
+  background:rgba(26,29,39,.97);border:1px solid var(--border);color:var(--text);}
+.sbtn2:hover{border-color:var(--accent);color:var(--accent);}
+
+.vdot{width:10px;height:10px;border-radius:50%;background:var(--cyan);border:2px solid #fff;
+  margin:-5px 0 0 -5px;box-shadow:0 0 6px rgba(34,211,238,.7);}
+.vdot.first{background:var(--accent);width:14px;height:14px;margin:-7px 0 0 -7px;
+  box-shadow:0 0 8px rgba(74,222,128,.8);cursor:pointer!important;}
+
+/* ─ SIDEBAR ─ */
+.sidebar{width:300px;background:var(--panel);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;flex-shrink:0;}
+.sb-scroll{flex:1;overflow-y:auto;padding:11px;display:flex;flex-direction:column;gap:9px;}
+.sb-scroll::-webkit-scrollbar{width:3px;}
+.sb-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+
+.step-tabs{display:flex;gap:3px;}
+.st{flex:1;padding:6px 2px;text-align:center;border-radius:6px;font-size:10px;font-weight:700;
+  border:1px solid var(--border);background:var(--p2);color:var(--muted);}
+.st.active{background:rgba(74,222,128,.12);border-color:var(--accent);color:var(--accent);}
+.st.done{background:rgba(74,222,128,.05);border-color:rgba(74,222,128,.25);color:rgba(74,222,128,.5);}
+.st.active-a{background:rgba(167,139,250,.12);border-color:var(--purple);color:var(--purple);}
+
+.card{background:var(--p2);border:1px solid var(--border);border-radius:9px;padding:11px;}
+.card-title{font-size:10px;font-weight:700;letter-spacing:.8px;color:var(--muted);
+  text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:5px;}
+.dot{width:6px;height:6px;border-radius:50%;}
+
+.arrow-card{background:var(--p2);border:1px solid var(--purple);border-radius:9px;padding:11px;}
+.ac-hint{font-size:11px;color:var(--muted);line-height:1.6;padding:8px;border-radius:6px;
+  background:rgba(167,139,250,.07);border:1px solid rgba(167,139,250,.2);margin-bottom:8px;}
+.ac-hint b{color:var(--purple);}
+.compass-wrap{display:flex;align-items:center;gap:12px;padding:4px 0;}
+.compass-ring{width:72px;height:72px;border-radius:50%;border:2px solid rgba(167,139,250,.35);
+  position:relative;flex-shrink:0;background:rgba(167,139,250,.05);}
+.cn{position:absolute;top:3px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:700;color:var(--red);}
+.cs{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);font-size:9px;color:var(--muted);}
+.ce{position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:9px;color:var(--muted);}
+.cw{position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:9px;color:var(--muted);}
+.ca{position:absolute;width:2px;border-radius:2px;
+  background:var(--purple);transform-origin:bottom center;
+  bottom:50%;left:calc(50% - 1px);display:none;}
+.compass-info{flex:1;}
+.ci-deg{font-size:22px;font-weight:800;color:var(--purple);}
+.ci-label{font-size:11px;color:var(--muted);margin-top:1px;}
+.ac-done{font-size:11px;color:var(--accent);padding:6px 8px;border-radius:6px;
+  background:rgba(74,222,128,.07);border:1px solid rgba(74,222,128,.25);display:none;}
+
+.big-stat{text-align:center;padding:3px 0;}
+.big-num{font-size:40px;font-weight:800;line-height:1;letter-spacing:-2px;
+  background:linear-gradient(135deg,var(--accent),var(--cyan));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.big-unit{font-size:11px;color:var(--muted);margin-top:2px;}
+
+.sr{display:flex;justify-content:space-between;align-items:baseline;
+  padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);}
+.sr:last-child{border-bottom:none;}
+.sl{font-size:11px;color:var(--muted);}
+.sv{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;}
+.g{color:var(--accent);}.c{color:var(--cyan);}.a{color:var(--amber);}.p{color:var(--purple);}
+
+.pr{display:flex;align-items:center;justify-content:space-between;padding:4px 0;}
+.pl{font-size:11px;color:var(--muted);}
+.pi{width:68px;padding:3px 7px;text-align:right;background:rgba(255,255,255,.06);
+  border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:12px;font-weight:600;outline:none;}
+.pi:focus{border-color:var(--accent);}
+
+.solar-cta{display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:12px;border-radius:9px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.22);}
+.sc-title{font-size:13px;font-weight:700;color:var(--amber);}
+.sc-sub{font-size:11px;color:var(--muted);text-align:center;line-height:1.55;}
+.sc-btn{width:100%;padding:9px;border-radius:7px;font-size:13px;font-weight:700;
+  cursor:pointer;border:1px solid var(--amber);background:rgba(245,158,11,.13);color:var(--amber);}
+.sc-btn:hover{background:rgba(245,158,11,.25);}
+
+.ag{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:3px;}
+.agc{background:var(--p3);border:1px solid var(--border);border-radius:7px;padding:7px;text-align:center;}
+.ag-n{font-size:16px;font-weight:800;color:var(--amber);}
+.ag-l{font-size:10px;color:var(--muted);margin-top:1px;}
+
+.cpl{margin-top:8px;}
+.cpl-h{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;}
+.bar-bg{height:6px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;}
+.bar-fill{height:100%;border-radius:3px;transition:width .4s;
+  background:linear-gradient(90deg,var(--accent),var(--cyan));}
+.bar-fill.warn{background:linear-gradient(90deg,var(--amber),var(--red));}
+
+.lnote{font-size:10px;color:var(--muted);line-height:1.6;padding:7px 8px;border-radius:6px;
+  margin-top:7px;background:rgba(74,222,128,.05);border:1px solid rgba(74,222,128,.15);}
+.lnote strong{color:var(--accent);}
+
+.zi{display:flex;align-items:center;justify-content:space-between;
+  padding:7px 9px;border-radius:7px;background:rgba(255,255,255,.025);
+  border:1px solid var(--border);margin-bottom:4px;cursor:pointer;}
+.zi:hover{border-color:var(--cyan);}
+.zi:last-child{margin-bottom:0;}
+.zi-n{font-size:12px;font-weight:600;}
+.zi-s{font-size:10px;color:var(--muted);margin-top:1px;}
+.zi-del{width:20px;height:20px;border-radius:4px;flex-shrink:0;
+  background:none;border:1px solid transparent;color:var(--muted);
+  cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;}
+.zi-del:hover{border-color:var(--red);color:var(--red);}
+.empty{text-align:center;color:var(--muted);font-size:11px;padding:12px 0;line-height:1.7;}
+
+.leg{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--muted);padding:2px 0;}
+.lsw{width:14px;height:9px;border-radius:2px;flex-shrink:0;}
+.divider{height:1px;background:var(--border);margin:1px 0;}
+
+.leaflet-control-zoom{border:none!important;box-shadow:none!important;}
+.leaflet-control-zoom a{background:rgba(26,29,39,.97)!important;color:var(--text)!important;
+  border:1px solid var(--border)!important;border-radius:6px!important;
+  width:28px!important;height:28px!important;line-height:26px!important;}
+.leaflet-control-zoom-in{margin-bottom:4px!important;}
+.leaflet-control-attribution{display:none!important;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><div class="logo-icon">☀</div>주차장 태양광 계획 도구</div>
+  <div class="badge">신재생에너지법</div>
+  <div class="spacer"></div>
+  <button class="tbtn" id="btnDraw" onclick="setMode('draw')">✏ 구역 그리기</button>
+  <button class="tbtn am" id="btnArrow" onclick="setMode('arrow')" disabled>↗ 방향 지정</button>
+  <button class="tbtn" id="btnPan" onclick="setMode('pan')">✋ 지도 이동</button>
+  <button class="tbtn sb" id="btnSolar" onclick="generateSolar()" disabled>☀ 태양광 생성</button>
+  <button class="tbtn warn" onclick="cancelCurrent()">⎋ 취소</button>
+  <button class="tbtn warn" onclick="clearAll()">🗑 전체 삭제</button>
+</div>
+
+<div class="main">
+  <div id="map-wrap">
+    <div id="map">
+      <div class="search-wrap">
+        <input class="si" id="searchInput" placeholder="주소 검색 (예: 고양시 원당)"
+          onkeydown="if(event.key==='Enter')searchAddr()"/>
+        <button class="sbtn2" onclick="searchAddr()">검색</button>
+      </div>
+      <div class="banner" id="banner">✏ 구역 그리기 버튼으로 주차장 경계를 그리세요</div>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="sb-scroll">
+
+      <div class="step-tabs">
+        <div class="st active" id="tab1">① 구역</div>
+        <div class="st" id="tab2">② 방향</div>
+        <div class="st" id="tab3">③ 주차</div>
+        <div class="st" id="tab4">④ 태양광</div>
+      </div>
+
+      <!-- 방향 지정 카드 -->
+      <div class="arrow-card" id="arrowCard" style="display:none">
+        <div class="card-title"><span class="dot" style="background:var(--purple)"></span>주차 진입 방향</div>
+        <div class="ac-hint">
+          <b>↗ 방향 지정</b> 모드에서 주차장 위를 <b>드래그</b>하세요.<br>
+          <span style="font-size:10px;opacity:.7">드래그 방향 = 차량 진입 방향 = 주차면 길이 방향</span>
+        </div>
+        <div class="compass-wrap">
+          <div class="compass-ring">
+            <span class="cn">N</span><span class="cs">S</span>
+            <span class="ce">E</span><span class="cw">W</span>
+            <div class="ca" id="compassArrow" style="height:28px"></div>
+          </div>
+          <div class="compass-info">
+            <div class="ci-deg" id="angleDisplay">—°</div>
+            <div class="ci-label" id="angleSub">방향 미지정</div>
+          </div>
+        </div>
+        <div class="ac-done" id="acDone">✅ <span id="acDoneText">방향 지정 완료</span></div>
+      </div>
+
+      <!-- 주차 현황 -->
+      <div class="card">
+        <div class="card-title"><span class="dot" style="background:var(--accent)"></span>주차 현황</div>
+        <div class="big-stat">
+          <div class="big-num" id="totalSpaces">0</div>
+          <div class="big-unit">총 주차면수</div>
+        </div>
+        <div class="divider" style="margin:6px 0"></div>
+        <div class="sr"><span class="sl">총 구역 면적</span><span class="sv c" id="totalArea">—</span></div>
+        <div class="sr"><span class="sl">주차구획 순면적</span><span class="sv" id="spaceArea">—</span></div>
+        <div class="sr"><span class="sl">스트립 수</span><span class="sv" id="stripInfo">—</span></div>
+        <div class="sr"><span class="sl">진입 방향</span><span class="sv p" id="dirDisplay">—</span></div>
+      </div>
+
+      <!-- 파라미터 -->
+      <div class="card">
+        <div class="card-title"><span class="dot" style="background:var(--cyan)"></span>설계 파라미터</div>
+        <div class="pr"><span class="pl">주차면 폭 (m)</span>
+          <input class="pi" id="pW" type="number" value="2.5" step="0.1" onchange="recalcParking()"/></div>
+        <div class="pr"><span class="pl">주차면 길이 (m)</span>
+          <input class="pi" id="pH" type="number" value="5.0" step="0.1" onchange="recalcParking()"/></div>
+        <div class="pr"><span class="pl">내부 통로 폭 (m)</span>
+          <input class="pi" id="aisle" type="number" value="6.0" step="0.5" onchange="recalcParking()"/></div>
+        <div class="pr"><span class="pl">외곽 주행로 폭 (m)</span>
+          <input class="pi" id="perim" type="number" value="4.0" step="0.5" onchange="recalcParking()"/></div>
+      </div>
+
+      <!-- 태양광 CTA -->
+      <div class="solar-cta" id="solarCTA" style="display:none">
+        <div class="sc-title">☀ 태양광 캐노피 설계</div>
+        <div class="sc-sub">400W 모듈(2m×1m)<br>주차면 방향 기준으로 배치</div>
+        <div class="pr" style="width:100%">
+          <span class="pl">어레이 행수</span>
+          <input class="pi" id="arrayRows" type="number" value="3" min="1" max="6" style="width:58px"/>
+        </div>
+        <div class="pr" style="width:100%">
+          <span class="pl">일조 시간 (h/일)</span>
+          <input class="pi" id="sunHours" type="number" value="3.5" step="0.1" style="width:58px"/>
+        </div>
+        <button class="sc-btn" onclick="generateSolar()">☀ 태양광 계획 생성하기</button>
+      </div>
+
+      <!-- 태양광 결과 -->
+      <div class="card" id="solarCard" style="display:none">
+        <div class="card-title"><span class="dot" style="background:var(--amber)"></span>태양광 설계 결과</div>
+        <div class="ag">
+          <div class="agc"><div class="ag-n" id="rMod">—</div><div class="ag-l">총 모듈 수</div></div>
+          <div class="agc"><div class="ag-n" id="rKw">—</div><div class="ag-l">설비 용량 (kW)</div></div>
+          <div class="agc"><div class="ag-n" id="rMwh">—</div><div class="ag-l">연간 발전 (MWh)</div></div>
+          <div class="agc"><div class="ag-n" id="rArea">—</div><div class="ag-l">패널 면적 (㎡)</div></div>
+        </div>
+        <div class="divider" style="margin:8px 0"></div>
+        <div class="sr"><span class="sl">모듈 배치</span><span class="sv a" id="rConf">—</span></div>
+        <div class="sr"><span class="sl">모듈 방향</span><span class="sv g" id="rDir">—</span></div>
+      </div>
+
+      <!-- 법령 -->
+      <div class="card">
+        <div class="card-title"><span class="dot" style="background:var(--amber)"></span>법령 의무 현황</div>
+        <div class="sr"><span class="sl">의무 기준</span><span class="sv" id="obligBase">—</span></div>
+        <div class="sr"><span class="sl">의무 설치 면적</span><span class="sv a" id="obligArea">—</span></div>
+        <div class="cpl" id="cplWrap" style="display:none">
+          <div class="cpl-h"><span>달성률</span><span id="cplPct">—</span></div>
+          <div class="bar-bg"><div class="bar-fill warn" id="cplBar" style="width:0%"></div></div>
+        </div>
+        <div class="lnote"><strong>신재생에너지법 시행령 제15조</strong><br>
+          주차구획 면적 <strong>1,000㎡ 이상</strong> (약 80면 이상)<br>→ 주차면 위 태양광 설비 설치 의무</div>
+      </div>
+
+      <!-- 구역 목록 -->
+      <div class="card">
+        <div class="card-title"><span class="dot" style="background:var(--purple)"></span>구역 목록</div>
+        <div id="zoneList"><div class="empty">📍 구역 그리기로 시작하세요</div></div>
+      </div>
+
+      <!-- 범례 -->
+      <div class="card">
+        <div class="card-title"><span class="dot" style="background:var(--muted)"></span>범례</div>
+        <div class="leg"><div class="lsw" style="background:rgba(74,222,128,.2);border:1.5px solid #4ade80"></div>주차 구역 경계</div>
+        <div class="leg"><div class="lsw" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.4)"></div>주차면 구획</div>
+        <div class="leg"><div class="lsw" style="background:rgba(59,130,246,.18);border:1px dashed #3b82f6"></div>차량 통로 (내·외곽)</div>
+        <div class="leg"><div class="lsw" style="background:rgba(251,191,36,.85);border:1px solid #fbbf24"></div>태양광 모듈 (400W)</div>
+        <div class="leg"><div class="lsw" style="background:rgba(245,158,11,.2);border:1px solid #f59e0b"></div>캐노피 지붕</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  MAP INIT
+// ═══════════════════════════════════════════════
+const map = L.map('map',{center:[37.6565,126.835],zoom:17,
+  zoomControl:true,doubleClickZoom:false,scrollWheelZoom:true});
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20}).addTo(map);
+L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{opacity:.5,maxZoom:20}).addTo(map);
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+let mode='pan';
+let vertices=[], vMarkers=[], prevLine=null, prevFill=null, mouseLl=null;
+let arrowDragging=false, arrowStart=null, arrowPreviewLayers=[];
+let pendingZone=null;
+let zones=[], zoneCount=0, currentStep=1;
+
+// ═══════════════════════════════════════════════
+//  GEO
+// ═══════════════════════════════════════════════
+const Rm=6371000, toR=d=>d*Math.PI/180;
+const mPLat=()=>(Math.PI/180)*Rm;
+const mPLng=lat=>(Math.PI/180)*Rm*Math.cos(toR(lat));
+
+function polyArea(ll){
+  const n=ll.length; let a=0;
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    const xi=toR(ll[i].lng)*Rm*Math.cos(toR(ll[i].lat)),yi=toR(ll[i].lat)*Rm;
+    const xj=toR(ll[j].lng)*Rm*Math.cos(toR(ll[j].lat)),yj=toR(ll[j].lat)*Rm;
+    a+=xi*yj-xj*yi;
+  }
+  return Math.abs(a/2);
+}
+function polyCenter(ll){let la=0,ln=0;ll.forEach(p=>{la+=p.lat;ln+=p.lng;});return L.latLng(la/ll.length,ln/ll.length);}
+function pip(lat,lng,ll){
+  let inside=false,n=ll.length;
+  for(let i=0,j=n-1;i<n;j=i++){
+    const yi=ll[i].lat,xi=ll[i].lng,yj=ll[j].lat,xj=ll[j].lng;
+    if(((yi>lat)!==(yj>lat))&&(lng<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside;
+  }
+  return inside;
+}
+
+// ═══════════════════════════════════════════════
+//  AXES: 화살표 방향 기반 좌표계
+//  enterAngleRad: 지리 방위각 (북=0, 시계방향 라디안)
+//  cV: 진입 방향 (주차면 길이)
+//  cU: cV의 수직 (주차면 폭 방향, 열 나열)
+// ═══════════════════════════════════════════════
+function makeAxes(latlngs, enterAngleRad){
+  const ex=Math.sin(enterAngleRad), ey=Math.cos(enterAngleRad); // cV
+  const wx=-ey, wy=ex;  // cU (cV 왼쪽 수직)
+  const midLat=(Math.max(...latlngs.map(p=>p.lat))+Math.min(...latlngs.map(p=>p.lat)))/2;
+  return{cV:{x:ex,y:ey}, cU:{x:wx,y:wy},
+    mpl:mPLat(), mplg:mPLng(midLat), ref:latlngs[0], enterAngleRad};
+}
+function toUV(lat,lng,ax){
+  const dx=(lng-ax.ref.lng)*ax.mplg, dy=(lat-ax.ref.lat)*ax.mpl;
+  return{u:dx*ax.cU.x+dy*ax.cU.y, v:dx*ax.cV.x+dy*ax.cV.y};
+}
+function fromUV(u,v,ax){
+  const dx=u*ax.cU.x+v*ax.cV.x, dy=u*ax.cU.y+v*ax.cV.y;
+  return L.latLng(ax.ref.lat+dy/ax.mpl, ax.ref.lng+dx/ax.mplg);
+}
+
+// ═══════════════════════════════════════════════
+//  PARKING LAYOUT
+// ═══════════════════════════════════════════════
+function buildLayout(latlngs, enterAngleRad, pW, pH, aisleW, perimW){
+  const ax=makeAxes(latlngs,enterAngleRad);
+  const uvPts=latlngs.map(p=>toUV(p.lat,p.lng,ax));
+  const uMin=Math.min(...uvPts.map(p=>p.u)), uMax=Math.max(...uvPts.map(p=>p.u));
+  const vMin=Math.min(...uvPts.map(p=>p.v)), vMax=Math.max(...uvPts.map(p=>p.v));
+  const uLo=uMin+perimW, uHi=uMax-perimW;
+  const vLo=vMin+perimW, vHi=vMax-perimW;
+  const stripH=pH*2+aisleW;
+  const numStrips=Math.max(1,Math.floor((vHi-vLo)/stripH));
+  const numCols  =Math.max(1,Math.floor((uHi-uLo)/pW));
+  const spaces=[], aisles=[];
+  for(let s=0;s<numStrips;s++){
+    const vBase=vLo+s*stripH;
+    const v0=vBase, v1=vBase+pH;
+    const va0=vBase+pH, va1=va0+aisleW;
+    const v2=va1, v3=va1+pH;
+    if(v3>vHi+0.1) continue;
+    aisles.push([fromUV(uLo,va0,ax),fromUV(uHi,va0,ax),fromUV(uHi,va1,ax),fromUV(uLo,va1,ax)]);
+    for(let c=0;c<numCols;c++){
+      const uL=uLo+c*pW, uR=uLo+(c+1)*pW, uC=(uL+uR)/2;
+      const cA=fromUV(uC,(v0+v1)/2,ax);
+      if(pip(cA.lat,cA.lng,latlngs)){
+        spaces.push({corners:[fromUV(uL,v0,ax),fromUV(uR,v0,ax),fromUV(uR,v1,ax),fromUV(uL,v1,ax)],
+          center:cA,uL,uR,vS:v0,vN:v1,strip:s,col:c,ax});
+      }
+      const cB=fromUV(uC,(v2+v3)/2,ax);
+      if(pip(cB.lat,cB.lng,latlngs)){
+        spaces.push({corners:[fromUV(uL,v2,ax),fromUV(uR,v2,ax),fromUV(uR,v3,ax),fromUV(uL,v3,ax)],
+          center:cB,uL,uR,vS:v2,vN:v3,strip:s,col:c,ax});
+      }
+    }
+  }
+  const perimBox=[fromUV(uMin,vMin,ax),fromUV(uMax,vMin,ax),fromUV(uMax,vMax,ax),fromUV(uMin,vMax,ax)];
+  return{spaces,aisles,numStrips,numCols,ax,uLo,uHi,vLo,vHi,perimBox};
+}
+
+// ═══════════════════════════════════════════════
+//  DRAW PARKING
+// ═══════════════════════════════════════════════
+function drawParking(layout){
+  const layers=[];
+  layers.push(L.polygon(layout.perimBox,{
+    color:'rgba(59,130,246,.45)',weight:1,fillColor:'rgba(59,130,246,.06)',fillOpacity:1,interactive:false
+  }).addTo(map));
+  layout.aisles.forEach(ac=>{
+    layers.push(L.polygon(ac,{
+      color:'rgba(59,130,246,.5)',weight:.8,fillColor:'rgba(59,130,246,.12)',fillOpacity:1,interactive:false
+    }).addTo(map));
+  });
+  layout.spaces.forEach(sp=>{
+    layers.push(L.polygon(sp.corners,{
+      color:'rgba(255,255,255,.68)',weight:1,fillColor:'rgba(255,255,255,.04)',fillOpacity:1,interactive:false
+    }).addTo(map));
+  });
+  return layers;
+}
+
+// ═══════════════════════════════════════════════
+//  SOLAR LAYOUT — 주차면 방향과 일치
+//
+//  모듈: 400W, 2m(U방향=주차면 폭 방향) × 1m(V방향=주차면 길이 방향)
+//  배치: 주차면 UV 좌표계 그대로 사용
+//    - U방향(폭): 모듈 긴 면(2m)
+//    - V방향(길이): 모듈 짧은 면(1m), arrayRows개 쌓음
+//    - 모듈이 차량 진입 방향과 동일한 방향을 향함
+// ═══════════════════════════════════════════════
+function buildSolar(spaces, pW, pH, arrayRows, sunHours){
+  const layers=[];
+  const MOD_U=2.0, MOD_V=1.0, MOD_KW=0.4;
+  const GAP_U=0.05, GAP_V=0.06;
+  let totalModules=0;
+
+  spaces.forEach(sp=>{
+    const{ax,uL,uR,vS,vN}=sp;
+    const spU=uR-uL; // 주차면 폭(U방향)
+    const spV=vN-vS; // 주차면 길이(V방향)
+
+    // V방향 어레이 총 크기
+    const arrV=arrayRows*MOD_V+(arrayRows-1)*GAP_V;
+    if(arrV>spV-0.1) return;
+
+    // U방향 모듈 수
+    const modPerU=Math.max(1,Math.floor((spU-GAP_U*2)/MOD_U));
+    if(modPerU<1) return;
+
+    // 어레이 배치: vS(진입 시작쪽)에서 시작
+    const arrVstart=vS+0.08;
+    const arrVend=arrVstart+arrV;
+    if(arrVend>vN-0.08) return;
+
+    // 캐노피 지붕
+    const rU0=uL+GAP_U, rU1=uR-GAP_U;
+    layers.push(L.polygon([
+      fromUV(rU0,arrVstart,ax),fromUV(rU1,arrVstart,ax),
+      fromUV(rU1,arrVend,ax),fromUV(rU0,arrVend,ax)
+    ],{color:'#d97706',weight:1,fillColor:'rgba(245,158,11,.17)',fillOpacity:1,interactive:false}).addTo(map));
+
+    // 모듈
+    const modUstep=MOD_U+GAP_U;
+    const totalUspan=modPerU*MOD_U+(modPerU-1)*GAP_U;
+    const uStart=uL+GAP_U+(spU-GAP_U*2-totalUspan)/2; // 중앙 정렬
+
+    for(let r=0;r<arrayRows;r++){
+      const vBot=arrVstart+r*(MOD_V+GAP_V);
+      const vTop=vBot+MOD_V;
+      // 첫 행(vS쪽=앞) 밝게, 마지막 행(vN쪽=뒤) 약간 어둡게
+      const bright=0.92-r*0.1;
+
+      for(let mc=0;mc<modPerU;mc++){
+        const mUL=uStart+mc*modUstep;
+        const mUR=mUL+MOD_U;
+
+        layers.push(L.polygon([
+          fromUV(mUL,vBot,ax),fromUV(mUR,vBot,ax),
+          fromUV(mUR,vTop,ax),fromUV(mUL,vTop,ax)
+        ],{color:'#92400e',weight:0.7,
+          fillColor:`rgba(251,191,36,${bright})`,fillOpacity:1,interactive:false}).addTo(map));
+
+        // 모듈 내 셀 구분선 (5개 수직선 = 6셀)
+        for(let ci=1;ci<6;ci++){
+          const cU=mUL+ci*(MOD_U/6);
+          layers.push(L.polyline([fromUV(cU,vBot,ax),fromUV(cU,vTop,ax)],{
+            color:'rgba(146,64,14,.4)',weight:.35,interactive:false
+          }).addTo(map));
+        }
+        totalModules++;
+      }
+    }
+  });
+
+  const kw=totalModules*MOD_KW;
+  return{layers,totalModules,kw,panelArea:totalModules*MOD_U*MOD_V,mwh:kw*sunHours*365/1000};
+}
+
+// ═══════════════════════════════════════════════
+//  ARROW DRAWING (지도 위 작은 화살표)
+//  - 드래그 중에만 임시 표시
+//  - 완료 시 즉시 삭제
+// ═══════════════════════════════════════════════
+function showArrowPreview(from, to){
+  clearArrowPreview();
+  if(!to) return;
+  const dx=to.lng-from.lng, dy=to.lat-from.lat;
+  const dist=Math.sqrt(dx*dx+dy*dy);
+  if(dist<0.00002) return;
+
+  // 화살표를 지도 픽셀 기준으로 적당한 크기 제한
+  // 최대 80px 길이로 제한
+  const fromPx=map.latLngToContainerPoint(from);
+  const toPx=map.latLngToContainerPoint(to);
+  const pxDist=fromPx.distanceTo(toPx);
+  const maxPx=100;
+  let useTo=to;
+  if(pxDist>maxPx){
+    const ratio=maxPx/pxDist;
+    const clampedPx=L.point(fromPx.x+(toPx.x-fromPx.x)*ratio, fromPx.y+(toPx.y-fromPx.y)*ratio);
+    useTo=map.containerPointToLatLng(clampedPx);
+  }
+
+  // 본체
+  arrowPreviewLayers.push(L.polyline([from,useTo],{
+    color:'#a78bfa',weight:3,opacity:.9,interactive:false
+  }).addTo(map));
+
+  // 화살촉
+  const adx=useTo.lng-from.lng, ady=useTo.lat-from.lat;
+  const alen=Math.sqrt(adx*adx+ady*ady);
+  const headLen=alen*0.35; // 전체 길이의 35%
+  const angle=Math.atan2(ady,adx);
+  const a1=L.latLng(useTo.lat+headLen*Math.sin(angle+2.6), useTo.lng+headLen*Math.cos(angle+2.6));
+  const a2=L.latLng(useTo.lat+headLen*Math.sin(angle-2.6), useTo.lng+headLen*Math.cos(angle-2.6));
+  arrowPreviewLayers.push(L.polygon([[useTo.lat,useTo.lng],[a1.lat,a1.lng],[a2.lat,a2.lng]],{
+    color:'#a78bfa',weight:1,fillColor:'#a78bfa',fillOpacity:.9,interactive:false
+  }).addTo(map));
+}
+
+function clearArrowPreview(){
+  arrowPreviewLayers.forEach(l=>map.removeLayer(l));
+  arrowPreviewLayers=[];
+}
+
+// ═══════════════════════════════════════════════
+//  GEO ANGLE
+// ═══════════════════════════════════════════════
+function latlngToGeoAngle(from,to){
+  const mpl=mPLat(), mplg=mPLng((from.lat+to.lat)/2);
+  const dx=(to.lng-from.lng)*mplg, dy=(to.lat-from.lat)*mpl;
+  let a=Math.atan2(dx,dy);
+  if(a<0)a+=Math.PI*2;
+  return a;
+}
+function geoAngleToLabel(rad){
+  const deg=rad*180/Math.PI;
+  const dirs=['북','북북동','북동','동북동','동','동남동','남동','남남동','남','남남서','남서','서남서','서','서북서','북서','북북서'];
+  return `${dirs[Math.round(deg/22.5)%16]} (${Math.round(deg)}°)`;
+}
+function updateCompassUI(rad){
+  const deg=rad*180/Math.PI;
+  const arr=document.getElementById('compassArrow');
+  arr.style.display='block';
+  // 북=0°(위), 시계방향 → CSS rotate
+  arr.style.transform=`rotate(${deg}deg)`;
+  document.getElementById('angleDisplay').textContent=Math.round(deg)+'°';
+  document.getElementById('angleSub').textContent=geoAngleToLabel(rad);
+}
+
+// ═══════════════════════════════════════════════
+//  MODE
+// ═══════════════════════════════════════════════
+function setMode(m){
+  mode=m;
+  ['btnDraw','btnArrow','btnPan'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  const mapEl=document.getElementById('map');
+  mapEl.className='';
+  if(m==='draw'){
+    document.getElementById('btnDraw').classList.add('active');
+    mapEl.classList.add('draw-mode');
+    map.dragging.disable();
+  }else if(m==='arrow'){
+    document.getElementById('btnArrow').classList.add('active');
+    mapEl.classList.add('arrow-mode');
+    map.dragging.disable();
+  }else{
+    document.getElementById('btnPan').classList.add('active');
+    map.dragging.enable();
+    if(vertices.length) cancelDraw();
+  }
+  updateBanner();
+}
+
+function updateBanner(){
+  const el=document.getElementById('banner');
+  if(mode==='draw'){
+    if(!vertices.length){el.className='banner drawing';el.innerHTML='📍 첫 번째 꼭지점을 클릭하세요';}
+    else{el.className='banner drawing';el.innerHTML=`✏ 꼭지점 <b>${vertices.length}개</b> &nbsp;→&nbsp; <span class="key">더블클릭</span> 또는 <span class="key">첫 꼭지점</span> 으로 완성`;}
+  }else if(mode==='arrow'){
+    el.className='banner arrow';
+    el.innerHTML='↗ 주차장 위에서 <b>드래그</b>하여 차량 진입 방향을 지정하세요';
+  }else{
+    el.className='banner';el.innerHTML='✋ 지도 이동 모드';
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  MAP EVENTS — DRAW
+// ═══════════════════════════════════════════════
+map.on('click',e=>{
+  if(mode!=='draw') return;
+  const ll=e.latlng;
+  if(vertices.length>=3&&nearFirst(ll)){finishPoly();return;}
+  vertices.push(ll);
+  const isF=vertices.length===1;
+  const mk=L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="vdot${isF?' first':''}"></div>`,iconSize:[0,0]}),zIndexOffset:1000}).addTo(map);
+  if(isF)mk.on('click',ev=>{L.DomEvent.stopPropagation(ev);if(vertices.length>=3)finishPoly();});
+  vMarkers.push(mk);updatePrev();updateBanner();
+});
+map.on('mousemove',e=>{
+  if(mode==='draw'&&vertices.length){mouseLl=e.latlng;updatePrev();}
+  if(mode==='arrow'&&arrowDragging&&arrowStart) showArrowPreview(arrowStart,e.latlng);
+});
+map.on('dblclick',e=>{
+  if(mode!=='draw')return;L.DomEvent.stopPropagation(e);
+  if(vertices.length>=3)finishPoly();
+});
+
+// ═══════════════════════════════════════════════
+//  MAP EVENTS — ARROW
+// ═══════════════════════════════════════════════
+map.on('mousedown',e=>{
+  if(mode!=='arrow')return;
+  arrowDragging=true;arrowStart=e.latlng;
+  L.DomEvent.stopPropagation(e);
+});
+map.on('mouseup',e=>{
+  if(mode!=='arrow'||!arrowDragging||!arrowStart)return;
+  arrowDragging=false;
+  const from=arrowStart, to=e.latlng;
+  arrowStart=null;
+  // 드래그 거리 확인 (픽셀 10px 미만은 무시)
+  const fp=map.latLngToContainerPoint(from), tp=map.latLngToContainerPoint(to);
+  if(fp.distanceTo(tp)<10){clearArrowPreview();return;}
+  // 화살표 미리보기 제거 (즉시 삭제)
+  clearArrowPreview();
+  const geoAngle=latlngToGeoAngle(from,to);
+  updateCompassUI(geoAngle);
+  // 방향 적용
+  const z=pendingZone||(zones.length>0?zones[zones.length-1]:null);
+  if(z) applyDirection(z,geoAngle);
+});
+
+function applyDirection(zone, geoAngle){
+  zone.parkLayers.forEach(l=>map.removeLayer(l));
+  zone.solarLayers.forEach(l=>map.removeLayer(l));zone.solarLayers=[];
+  map.removeLayer(zone.label);
+  zone.enterAngle=geoAngle;
+  const p=getParams();
+  const layout=buildLayout(zone.latlngs,geoAngle,p.pW,p.pH,p.aisle,p.perim);
+  zone.layout=layout;zone.spaceCount=layout.spaces.length;
+  zone.parkLayers=drawParking(layout);
+  zone.label=makeLabel(zone.id,zone.spaceCount,polyCenter(zone.latlngs));
+  zone.solarResult=null;
+  pendingZone=null;
+  // 완료 표시
+  document.getElementById('acDone').style.display='block';
+  document.getElementById('acDoneText').textContent=geoAngleToLabel(geoAngle)+' 방향 지정 완료';
+  setStep(3);updateParkStats();updateCompliance(0,0);renderZoneList();
+}
+
+// ═══════════════════════════════════════════════
+//  DRAW HELPERS
+// ═══════════════════════════════════════════════
+function nearFirst(ll){
+  if(vertices.length<3)return false;
+  return map.latLngToContainerPoint(vertices[0]).distanceTo(map.latLngToContainerPoint(ll))<14;
+}
+function updatePrev(){
+  if(prevLine){map.removeLayer(prevLine);prevLine=null;}
+  if(prevFill){map.removeLayer(prevFill);prevFill=null;}
+  if(!vertices.length)return;
+  const pts=mouseLl?[...vertices,mouseLl]:[...vertices];
+  prevLine=L.polyline(pts,{color:'#22d3ee',weight:2,dashArray:'6,4'}).addTo(map);
+  if(pts.length>=3)prevFill=L.polygon(pts,{color:'#22d3ee',weight:0,fillColor:'rgba(34,211,238,.1)',fillOpacity:1}).addTo(map);
+}
+function clearPrev(){
+  if(prevLine){map.removeLayer(prevLine);prevLine=null;}
+  if(prevFill){map.removeLayer(prevFill);prevFill=null;}
+}
+function cancelDraw(){clearPrev();vMarkers.forEach(m=>map.removeLayer(m));vMarkers=[];vertices=[];}
+function cancelCurrent(){
+  if(mode==='draw')cancelDraw();
+  else if(mode==='arrow'){arrowDragging=false;arrowStart=null;clearArrowPreview();}
+  updateBanner();
+}
+
+// ═══════════════════════════════════════════════
+//  FINISH POLY
+// ═══════════════════════════════════════════════
+function finishPoly(){
+  if(vertices.length<3)return;
+  const ll=[...vertices];
+  clearPrev();vMarkers.forEach(m=>map.removeLayer(m));vMarkers=[];vertices=[];
+  const area=polyArea(ll);
+  if(area<30){updateBanner();return;}
+  zoneCount++;const id=zoneCount;
+  const poly=L.polygon(ll,{color:'#4ade80',weight:2.5,fillColor:'rgba(74,222,128,.06)',fillOpacity:1}).addTo(map);
+  const label=makeLabel(id,0,polyCenter(ll));
+  const zone={id,latlngs:ll,poly,parkLayers:[],solarLayers:[],label,
+    area,spaceCount:0,layout:null,solarResult:null,enterAngle:null};
+  zones.push(zone);pendingZone=zone;
+  document.getElementById('arrowCard').style.display='block';
+  document.getElementById('acDone').style.display='none';
+  document.getElementById('angleDisplay').textContent='—°';
+  document.getElementById('angleSub').textContent='드래그로 방향 지정';
+  document.getElementById('compassArrow').style.display='none';
+  setStep(2);setMode('arrow');renderZoneList();
+}
+
+function makeLabel(id,spaces,c){
+  return L.marker(c,{icon:L.divIcon({className:'',
+    html:`<div style="background:rgba(15,17,23,.9);border:1px solid #4ade80;border-radius:6px;padding:3px 9px;font-size:11px;font-weight:700;color:#4ade80;white-space:nowrap;backdrop-filter:blur(4px);pointer-events:none">구역${id}${spaces?' · '+spaces+'면':''}</div>`,
+    iconAnchor:[0,0]}),interactive:false}).addTo(map);
+}
+
+// ═══════════════════════════════════════════════
+//  GENERATE SOLAR
+// ═══════════════════════════════════════════════
+function generateSolar(){
+  if(!zones.length)return;
+  const p=getParams();
+  let totMod=0,totKw=0,totMwh=0,totArea=0;
+  zones.forEach(z=>{
+    if(!z.layout)return;
+    z.solarLayers.forEach(l=>map.removeLayer(l));
+    const sr=buildSolar(z.layout.spaces,p.pW,p.pH,p.arrayRows,p.sunHours);
+    z.solarLayers=sr.layers;z.solarResult=sr;
+    totMod+=sr.totalModules;totKw+=sr.kw;totMwh+=sr.mwh;totArea+=sr.panelArea;
+  });
+  setEl('rMod',totMod.toLocaleString());
+  setEl('rKw',totKw.toFixed(1));
+  setEl('rMwh',totMwh.toFixed(1));
+  setEl('rArea',Math.round(totArea).toLocaleString());
+  const mpu=Math.max(1,Math.floor(p.pW/2.0));
+  setEl('rConf',`${p.arrayRows}행 × ${mpu}열/주차면`);
+  // 방향 표시
+  const firstAngle=zones.find(z=>z.enterAngle!=null)?.enterAngle;
+  setEl('rDir',firstAngle!=null?geoAngleToLabel(firstAngle):'주차면 방향 일치');
+  updateCompliance(totArea,totKw);
+  setStep(4);renderZoneList();
+}
+
+// ═══════════════════════════════════════════════
+//  RECALC
+// ═══════════════════════════════════════════════
+function recalcParking(){
+  if(!zones.length)return;
+  const p=getParams();
+  zones.forEach(z=>{
+    if(!z.enterAngle)return;
+    z.parkLayers.forEach(l=>map.removeLayer(l));
+    z.solarLayers.forEach(l=>map.removeLayer(l));z.solarLayers=[];
+    const layout=buildLayout(z.latlngs,z.enterAngle,p.pW,p.pH,p.aisle,p.perim);
+    z.layout=layout;z.spaceCount=layout.spaces.length;
+    z.parkLayers=drawParking(layout);
+    map.removeLayer(z.label);
+    z.label=makeLabel(z.id,z.spaceCount,polyCenter(z.latlngs));
+    z.solarResult=null;
+  });
+  if(currentStep===4)setStep(3);
+  updateParkStats();updateCompliance(0,0);renderZoneList();
+}
+
+// ═══════════════════════════════════════════════
+//  STATS / COMPLIANCE
+// ═══════════════════════════════════════════════
+function updateParkStats(){
+  const p=getParams();
+  let totArea=0,totSpaces=0,totStrips=0,dirLabel='—';
+  zones.forEach(z=>{
+    totArea+=z.area;totSpaces+=z.spaceCount;
+    if(z.layout)totStrips+=z.layout.numStrips;
+    if(z.enterAngle!=null)dirLabel=geoAngleToLabel(z.enterAngle);
+  });
+  setEl('totalSpaces',totSpaces.toLocaleString());
+  setEl('totalArea',fmt(totArea)+' ㎡');
+  setEl('spaceArea',fmt(totSpaces*p.pW*p.pH)+' ㎡');
+  setEl('stripInfo',totStrips+' 스트립');
+  setEl('dirDisplay',dirLabel);
+}
+
+function updateCompliance(panelArea){
+  const p=getParams();
+  let totSpaces=0;zones.forEach(z=>totSpaces+=z.spaceCount);
+  const spArea=totSpaces*p.pW*p.pH;
+  const obliged=spArea>=1000||totSpaces>=80;
+  const ob=id=>document.getElementById(id);
+  if(!obliged){
+    ob('obligBase').textContent=`${totSpaces}면 · ${fmt(spArea)}㎡ (미달)`;
+    ob('obligBase').style.color='var(--muted)';
+    ob('obligArea').textContent='의무 없음';ob('obligArea').style.color='var(--muted)';
+    ob('cplWrap').style.display='none';
+  }else{
+    const req=spArea*0.30;
+    const pct=panelArea>0?Math.min(200,(panelArea/req)*100):0;
+    ob('obligBase').textContent=`${totSpaces}면 · ${fmt(spArea)}㎡ (의무)`;
+    ob('obligBase').style.color='var(--amber)';
+    ob('obligArea').textContent=`${fmt(req)} ㎡ (×30%)`;
+    ob('obligArea').style.color='var(--amber)';
+    ob('cplWrap').style.display='block';
+    ob('cplBar').style.width=Math.min(100,pct)+'%';
+    ob('cplBar').className='bar-fill'+(pct>=100?'':' warn');
+    ob('cplPct').textContent=pct.toFixed(0)+'%'+(pct>=100?' ✓':' ✗');
+    ob('cplPct').style.color=pct>=100?'var(--accent)':'var(--red)';
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  STEP / ZONE UI
+// ═══════════════════════════════════════════════
+function setStep(s){
+  currentStep=s;
+  [1,2,3,4].forEach(i=>{
+    const t=document.getElementById('tab'+i);if(!t)return;
+    t.className='st'+(i===s?(s===2?' active-a':' active'):i<s?' done':'');
+  });
+  document.getElementById('solarCTA').style.display=s>=3&&s<4?'flex':'none';
+  document.getElementById('solarCard').style.display=s===4?'block':'none';
+  document.getElementById('btnSolar').disabled=s<3||!zones.some(z=>z.layout);
+  document.getElementById('btnArrow').disabled=!zones.length;
+  const bn=document.getElementById('banner');
+  if(s===3){bn.className='banner ready';bn.innerHTML='✅ 주차 배치 완료 &nbsp;|&nbsp; <span class="key">태양광 계획 생성</span> 버튼을 클릭하세요';}
+  else if(s===4){bn.className='banner ready';bn.innerHTML='☀ 태양광 설계 완료';}
+}
+
+function renderZoneList(){
+  const el=document.getElementById('zoneList');
+  if(!zones.length){el.innerHTML='<div class="empty">📍 구역 그리기로 시작하세요</div>';return;}
+  el.innerHTML=zones.map(z=>`
+    <div class="zi" onclick="flyTo(${z.id})">
+      <div><div class="zi-n">구역 ${z.id}</div>
+      <div class="zi-s">${fmt(z.area)}㎡ · ${z.spaceCount}면${z.enterAngle!=null?' · '+geoAngleToLabel(z.enterAngle):' ⚠ 방향 미지정'}${z.solarResult?' · '+z.solarResult.totalModules+'모듈':''}</div></div>
+      <button class="zi-del" onclick="event.stopPropagation();delZone(${z.id})">✕</button>
+    </div>`).join('');
+}
+
+function flyTo(id){const z=zones.find(z=>z.id===id);if(z)map.flyToBounds(L.polygon(z.latlngs).getBounds(),{padding:[50,50]});}
+function delZone(id){
+  const i=zones.findIndex(z=>z.id===id);if(i<0)return;
+  const z=zones[i];
+  [z.poly,z.label,...z.parkLayers,...z.solarLayers].forEach(l=>map.removeLayer(l));
+  zones.splice(i,1);
+  if(!zones.length){setStep(1);document.getElementById('arrowCard').style.display='none';}
+  updateParkStats();updateCompliance(0);renderZoneList();
+}
+function clearAll(){
+  cancelCurrent();clearArrowPreview();
+  zones.forEach(z=>[z.poly,z.label,...z.parkLayers,...z.solarLayers].forEach(l=>map.removeLayer(l)));
+  zones=[];pendingZone=null;
+  document.getElementById('arrowCard').style.display='none';
+  setStep(1);
+  ['totalSpaces','totalArea','spaceArea','stripInfo','dirDisplay',
+   'rMod','rKw','rMwh','rArea','rConf','rDir'].forEach(id=>setEl(id,'—'));
+  setEl('totalSpaces','0');
+  updateCompliance(0);renderZoneList();setMode('pan');updateBanner();
+}
+
+function getParams(){
+  return{
+    pW:       parseFloat(document.getElementById('pW').value)||2.5,
+    pH:       parseFloat(document.getElementById('pH').value)||5.0,
+    aisle:    parseFloat(document.getElementById('aisle').value)||6.0,
+    perim:    parseFloat(document.getElementById('perim').value)||4.0,
+    arrayRows:parseInt(document.getElementById('arrayRows').value)||3,
+    sunHours: parseFloat(document.getElementById('sunHours').value)||3.5,
+  };
+}
+function fmt(v){if(v>=10000)return(v/10000).toFixed(2)+'만';return Math.round(v).toLocaleString();}
+function setEl(id,txt){const e=document.getElementById(id);if(e)e.textContent=txt;}
+
+async function searchAddr(){
+  const q=document.getElementById('searchInput').value.trim();if(!q)return;
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1`,{headers:{'Accept-Language':'ko'}});
+    const d=await r.json();
+    if(d.length)map.setView([+d[0].lat,+d[0].lon],17);else alert('주소를 찾을 수 없습니다.');
+  }catch{alert('검색 오류.');}
+}
+setMode('pan');
+</script>
+</body>
+</html>
